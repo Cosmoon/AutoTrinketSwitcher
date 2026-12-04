@@ -791,31 +791,30 @@ function ATS:EquipMountSpeedGear()
     local changed = false
 
     if db.mountSpeedTrinketsEnabled ~= false then
-        local equippedSpeedTrinkets = {}
-        local targetTrinketSlots = {}
-
-        for _, slot in ipairs(MOUNT_SPEED_TRINKET_SLOTS) do
-            local itemID = GetInventoryItemID("player", slot)
+        local hasSpeedTrinket = false
+        local slot
+        for _, trinketSlot in ipairs(MOUNT_SPEED_TRINKET_SLOTS) do
+            local itemID = GetInventoryItemID("player", trinketSlot)
             if MOUNT_SPEED_TRINKET_IDS[itemID] then
-                equippedSpeedTrinkets[itemID] = true
-            else
-                table.insert(targetTrinketSlots, slot)
+                hasSpeedTrinket = true
+                break
             end
+            slot = slot or trinketSlot
         end
 
-        local hasSpeedTrinket = next(equippedSpeedTrinkets) ~= nil
-        for _, trinket in ipairs(MOUNT_SPEED_TRINKETS) do
-            if not hasSpeedTrinket and #targetTrinketSlots > 0 and (not trinket.minLevel or UnitLevel("player") >= trinket.minLevel) then
-                local item = FindBagItemByID(trinket.itemID)
-                if item then
-                    local slot = table.remove(targetTrinketSlots, 1)
-                    SaveMountSpeedPrevious(db, slot)
-                    db.mountSpeedActive = true
-                    EquipItem(item.link or item.itemID, slot)
-                    MarkMountSpeedEquip(slot)
-                    equippedSpeedTrinkets[trinket.itemID] = true
-                    changed = true
-                    hasSpeedTrinket = true
+        local lastEquip = slot and self.lastEquip and self.lastEquip[slot]
+        if not hasSpeedTrinket and slot and (not lastEquip or GetTime() - lastEquip >= 0.75) then
+            for _, trinket in ipairs(MOUNT_SPEED_TRINKETS) do
+                if not trinket.minLevel or UnitLevel("player") >= trinket.minLevel then
+                    local item = FindBagItemByID(trinket.itemID)
+                    if item then
+                        SaveMountSpeedPrevious(db, slot)
+                        db.mountSpeedActive = true
+                        EquipItem(item.link or item.itemID, slot)
+                        MarkMountSpeedEquip(slot)
+                        changed = true
+                        break
+                    end
                 end
             end
         end

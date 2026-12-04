@@ -2,6 +2,11 @@
 
 All notable changes to AutoTrinketSwitcher are documented here.
 
+## 2.4.2 - 2026-12-04
+- Fixed normal trinket queues staying paused while mounted after turning off mount-speed trinket switching.
+- Limited a pending trinket restore to its own slot so other gear restores no longer hold up trinket queues.
+- Added a brief delay before retrying mount trinket equips such as Carrot on a Stick.
+
 ## 2.4.1 - 2026-11-27
 - Forever detects additional speed gear from English tooltips and checks zone restrictions before equipping it.
 - The mount-speed manager can equip up to two speed rings and checks bag gear for binding and wearability before swapping.

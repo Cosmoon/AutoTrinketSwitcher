@@ -457,10 +457,20 @@ function ATS:UpdateQueueSetButtons()
     end
 end
 
+local function MountTrinketsEnabled(db)
+    return db.useMountSpeedManager and db.mountSpeedTrinketsEnabled ~= false
+end
+
+local function MountTrinketPaused(slot)
+    local db = AutoTrinketSwitcherCharDB
+    return (ATS.isMounted and MountTrinketsEnabled(db))
+        or (db.mountSpeedPrevious and db.mountSpeedPrevious[slot] ~= nil)
+end
+
 function ATS:RestoreManualTrinket(slot)
     EnsureDB()
     local db = AutoTrinketSwitcherCharDB
-    if not db.manualPreferred then return end
+    if not db.manualPreferred or MountTrinketPaused(slot) then return end
     if not PlayerCanSwap() then return end
     if InCombatLockdown and InCombatLockdown() then return end
 
@@ -630,7 +640,7 @@ end
 -- Choose the highest-priority ready trinket for a slot, then return a swap target only when
 -- it differs from the currently equipped item (so passive-only queues stay stable).
 local function ChooseCandidate(slot, avoidID)
-    if AutoTrinketSwitcherCharDB.manual and AutoTrinketSwitcherCharDB.manual[slot] then return nil end
+    if MountTrinketPaused(slot) or AutoTrinketSwitcherCharDB.manual[slot] then return nil end
     local equippedID = GetInventoryItemID("player", slot)
     local equippedStart, equippedDuration = GetInventoryItemCooldownSafe("player", slot)
     equippedStart, equippedDuration = ATS:GetEffectiveItemCooldown(equippedID, equippedStart, equippedDuration)
@@ -647,8 +657,9 @@ local function ChooseCandidate(slot, avoidID)
     local targetID, targetIdx
     local otherSlot = (slot == 13) and 14 or 13
     local reservedOther = GetReservationForSlot(otherSlot)
+    local protectedOther = MountTrinketPaused(otherSlot) and GetInventoryItemID("player", otherSlot)
     for i, itemID in ipairs(queue) do
-        if itemID ~= avoidID and itemID ~= reservedOther then
+        if itemID ~= avoidID and itemID ~= reservedOther and itemID ~= protectedOther then
             local allowed = true
             -- Skip items not in bags/equipped
             local count = ATS:GetItemCountSafe(itemID, false)
@@ -785,7 +796,6 @@ function ATS:PerformCheck()
     -- Periodically ensure mount state is respected even if an event was missed
     if self.UpdateMountState then self:UpdateMountState() end
 
-    if AutoTrinketSwitcherCharDB.mountSpeedActive and not self.isMounted then return end
     if AutoTrinketSwitcherCharDB.autoSwitch and not InCombatLockdown() and PlayerCanSwap() then
         local cand13 = ChooseCandidate(13)
         local cand14 = ChooseCandidate(14)
@@ -961,9 +971,7 @@ function ATS:UpdateButtons()
         end
         -- Mount/ready indication reuse the same highlight frame
         if button.mountGlow then
-            local mountOverrideActive = (self.mountAutoModified == true) or (AutoTrinketSwitcherCharDB and AutoTrinketSwitcherCharDB.mountOverrideActive)
-            local mountActive = self.isMounted or mountOverrideActive
-            if mountActive then
+            if MountTrinketPaused(slot) then
                 button.mountGlow:SetVertexColor(1, 0, 0, 1)
                 button.mountGlow:Show()
             elseif AutoTrinketSwitcherCharDB.readyGlowEnabled ~= false and SlotTrinketReady(slot) then
@@ -1222,8 +1230,6 @@ function ATS:PLAYER_LOGIN()
             end
         end)
     end
-    self.mountAutoModified = false
-    self.prevAutoSwitch = nil
     self.isMounted = false
     self:StartAutoCheckTicker()
     self:StartReadyAlerts()
@@ -1383,101 +1389,49 @@ end)
 
 -- Talent-change handling moved to Modules\Profiles.lua
 
--- Mount handling: auto-disable autoSwitch when mounting; restore previous state on dismount
 function ATS:UpdateMountState()
     EnsureDB()
     local db = AutoTrinketSwitcherCharDB
     local prevMounted = self.isMounted
-    local mounted = false
-    if IsMounted then
-        mounted = IsMounted()
-    else
-        -- Fallback: simple check via movement speed or auras is omitted to avoid false positives in Classic
-        mounted = false
-    end
+    local mounted = IsMounted and IsMounted() or false
+    local previous = db.mountSpeedPrevious
+    local restoring13 = previous and previous[13] ~= nil
+    local restoring14 = previous and previous[14] ~= nil
 
-    local refreshButtons = false
-    local refreshOptions = false
-
-    if mounted then
-        -- Rehydrate the mount override if we relog while already mounted
-        if not self.mountAutoModified and db.mountOverrideActive then
-            self.prevAutoSwitch = db.mountOverridePrevAutoSwitch
-            self.mountAutoModified = true
-            refreshButtons = true
-            refreshOptions = true
-        end
-
-        if not self.mountAutoModified and db.autoSwitch then
-            local previous = db.autoSwitch and true or false
-            db.autoSwitch = false
-            self.prevAutoSwitch = previous
-            self.mountAutoModified = true
-            db.mountOverrideActive = true
-            db.mountOverridePrevAutoSwitch = previous
-            refreshButtons = true
-            refreshOptions = true
-        end
-
-        if db.useMountSpeedManager then
-            if db.mountSpeedTrinketsEnabled == false and db.mountSpeedPrevious and self:RestoreMountSpeedTrinkets() then
-                refreshButtons = true
-            end
-            if self:EquipMountSpeedGear() then
-                refreshButtons = true
-            end
-        elseif not db.useMountSpeedManager and (db.mountSpeedActive or db.mountSpeedPrevious) and self:RestoreMountSpeedGear() then
-            refreshButtons = true
-        end
-    else
-        if db.mountSpeedActive or db.mountSpeedPrevious then
-            if self:RestoreMountSpeedGear() then
-                refreshButtons = true
-            else
-                self.isMounted = false
-                return -- Keep the override until every saved slot has been restored.
-            end
-        end
-
-        if self.mountAutoModified or db.mountOverrideActive then
-            local restore = self.prevAutoSwitch
-            if restore == nil then
-                restore = db.mountOverridePrevAutoSwitch
-            end
-            db.autoSwitch = restore and true or false
-            self.prevAutoSwitch = nil
-            self.mountAutoModified = false
-            db.mountOverrideActive = false
-            db.mountOverridePrevAutoSwitch = nil
-            refreshButtons = true
-            refreshOptions = true
-            if db.useMountSpeedManager then
-                self.resumeGuardUntil = nil
-            else
-                self.resumeGuardUntil = GetTime() + 1.5
-            end
-        end
-
-        -- Re-assert manual selections after dismount, with a short retry if equipment events lag.
-        if prevMounted and not mounted then
-            self:RestoreManualSlots()
-            if C_Timer and C_Timer.After then
-                C_Timer.After(0.35, function()
-                    if ATS and ATS.isMounted then return end
-                    if ATS and ATS.RestoreManualSlots then ATS:RestoreManualSlots() end
-                    if ATS and ATS.UpdateButtons then ATS:UpdateButtons() end
-                end)
-            end
-        end
-    end
-
-    self.isMounted = mounted
-
-    if refreshOptions then
+    -- Older versions persisted a temporary global pause while mounted.
+    if db.mountOverrideActive then
+        db.autoSwitch = db.mountOverridePrevAutoSwitch == true
+        db.mountOverrideActive = false
+        db.mountOverridePrevAutoSwitch = nil
         self:UpdateOptionsAutoCheckbox()
     end
 
-    if refreshButtons or prevMounted ~= mounted then
+    self.isMounted = mounted
+    local changed
+    if mounted and db.useMountSpeedManager then
+        if not MountTrinketsEnabled(db) and (restoring13 or restoring14) then
+            self:RestoreMountSpeedTrinkets()
+        end
+        changed = self:EquipMountSpeedGear()
+    elseif db.mountSpeedActive or previous then
+        self:RestoreMountSpeedGear()
+    end
+
+    previous = db.mountSpeedPrevious
+    local restored13 = restoring13 and not (previous and previous[13] ~= nil)
+    local restored14 = restoring14 and not (previous and previous[14] ~= nil)
+    if not mounted and (prevMounted or restored13 or restored14) then
+        self:RestoreManualSlots()
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.35, function()
+                if ATS.isMounted then return end
+                ATS:RestoreManualSlots()
+                ATS:UpdateButtons()
+            end)
+        end
+    end
+
+    if changed or prevMounted ~= mounted or restored13 or restored14 then
         self:UpdateButtons()
     end
 end

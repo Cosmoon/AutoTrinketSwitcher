@@ -153,3 +153,39 @@ assert 'SLASH_AUTOTRINKETSWITCHER2 = "/autotrinketswitcher"' in main
 assert '"/ts"' not in main and '"/trinketswitcher"' not in main
 assert 'importedFrom' not in main
 print('Manifest paths, original SavedVariables and slash commands OK')
+
+lua = runtime(20506)
+lua.execute("""
+    local ats = AutoTrinketSwitcherFrame
+    local db = AutoTrinketSwitcherCharDB
+    local mounted = true
+    function IsMounted() return mounted end
+    db.autoSwitch = false
+    db.mountOverrideActive = true
+    db.mountOverridePrevAutoSwitch = true
+    bags = {11122, 300}
+    db.queues[13] = {300}
+    function GetInventoryItemCooldown() return 0, 0, 1 end
+    C_Item.EquipItemByName = function(item, slot) inventory[slot] = item end
+
+    ats:PerformCheck()
+    assert(inventory[13] == 11122 and db.autoSwitch and not db.mountOverrideActive)
+    ats:PerformCheck()
+    assert(inventory[13] == 11122)
+
+    ats:SetMountSpeedTrinketSwitching(false)
+    assert(inventory[13] == 100)
+    function GetTime() return 102 end
+    ats:PerformCheck()
+    assert(inventory[13] == 300)
+
+    mounted = false
+    db.mountSpeedPrevious = {[8] = "item:400"}
+    db.mountSpeedActive = true
+    failEquip = true
+    db.queues[14] = {500}
+    bags = {500}
+    ats:PerformCheck()
+    assert(db.mountSpeedPrevious[8] == "item:400" and inventory[14] == 500)
+""")
+print("Mount trinket remains stable, toggle resumes queues, pending boot restore leaves queues active")
