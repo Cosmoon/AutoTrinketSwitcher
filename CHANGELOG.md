@@ -2,6 +2,11 @@
 
 All notable changes to AutoTrinketSwitcher are documented here.
 
+## 2.4.3 - 2026-12-12
+- Fixed trinket slots getting stuck with a red border and no auto switching after mounting. A pending mount-speed restore no longer waits for an exact item link (links change when you level), drops itself when the saved item is no longer in your bags, and gives up after a few failed tries.
+- Switching after combat works again on affected slots, since it was blocked by the same stuck restore.
+- Added `/ats resetmount` to clear any pending mount-speed restore by hand.
+
 ## 2.4.2 - 2026-12-04
 - Fixed normal trinket queues staying paused while mounted after turning off mount-speed trinket switching.
 - Limited a pending trinket restore to its own slot so other gear restores no longer hold up trinket queues.
