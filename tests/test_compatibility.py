@@ -30,7 +30,14 @@ def runtime(interface):
         local ats=AutoTrinketSwitcherFrame
         ats.PlayerCanSwap=function() return not combat end
         ats.EquipItemSafe=function(_, item, slot)
-            if not failEquip then inventory[slot]=tonumber(tostring(item):match("item:(%d+)")) or item end
+            if not failEquip then
+                local id=tonumber(tostring(item):match("item:(%d+)")) or item
+                local old=inventory[slot]
+                inventory[slot]=id
+                -- Like the game: the equipped item leaves the bags and the replaced one goes into them.
+                for i, v in ipairs(bags) do if v==id then table.remove(bags, i) break end end
+                if old then table.insert(bags, old) end
+            end
         end
         ats:EnsureDB()
     ''')
@@ -89,6 +96,10 @@ lua.execute('''
         local id = bags[slot]
         return "item:" .. id .. (({[901] = ":930", [902] = ":464"})[id] or "")
     end
+    function GetInventoryItemLink(_, slot)
+        local id = inventory[slot]
+        return id and ("item:" .. id .. (({[901] = ":930", [902] = ":464"})[id] or ""))
+    end
     inventory[2], inventory[8], inventory[10], inventory[11], inventory[12], inventory[15] = 201, 208, 210, 211, 212, 215
     bags = {11122, 274648, 284266, 901, 902, 6693, 285329, 285330, 284100, 284101, 284102, 2042, 271871}
     assert(ats:HasRelevantMountGear())
@@ -122,7 +133,7 @@ lua.execute('''
     local equip = ats.EquipItemSafe
     ats.EquipItemSafe = function(self, item, slot)
         equip(self, item, slot)
-        if slot == 16 and inventory[16] == 2042 then inventory[17] = nil end
+        if slot == 16 and inventory[16] == 2042 and inventory[17] then table.insert(bags, inventory[17]); inventory[17] = nil end
     end
     assert(ats:EquipMountSpeedGear())
     assert(inventory[16] == 2042 and not inventory[17])
@@ -184,7 +195,7 @@ lua.execute("""
     db.mountSpeedActive = true
     failEquip = true
     db.queues[14] = {500}
-    bags = {500}
+    bags = {500, 400} -- the boots to restore are still in the bags
     ats:PerformCheck()
     assert(db.mountSpeedPrevious[8] == "item:400" and inventory[14] == 500)
 """)
