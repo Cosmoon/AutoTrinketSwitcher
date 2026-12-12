@@ -1256,13 +1256,7 @@ function ATS:PLAYER_LOGIN()
             out("  - " .. text)
         end
 
-        msg = tostring(msg or ""):lower():gsub("^%s+",""):gsub("%s+$","")
-        if msg == "resetmount" then
-            if ATS.ClearMountSpeedRestore then ATS:ClearMountSpeedRestore() end
-            header("AutoTrinketSwitcher")
-            bullet("Cleared pending mount-speed gear restores; trinket queues resume")
-            return
-        end
+        msg = tostring(msg or ""):lower():gsub("^%s+"," "):gsub("%s+$","")
         if msg:match("^clear") then
             local which = msg:match("^clear%s+(%S+)") or ""
             local function clear(slot)
@@ -1296,7 +1290,6 @@ function ATS:PLAYER_LOGIN()
         bullet("Shift + Left/Right-Click: Add/Remove trinket to the priority queue (Left = slot 13, Right = slot 14)")
         bullet("Ctrl + Left/Right-Click: Equip AND toggle manual mode (Left = slot 13, Right = slot 14)")
         bullet("Slash: /ats clear 13 | 14 | both")
-        bullet("Slash: /ats resetmount (clears a stuck red border after mounting)")
     end
 end
 

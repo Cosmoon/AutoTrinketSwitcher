@@ -231,11 +231,6 @@ local function MountSpeedHasPrevious(previous)
     return false
 end
 
--- Failed restore attempts per slot. A restore that cannot finish is dropped so it
--- never pauses that slot's queue forever (the red border on the trinket button).
-local MAX_RESTORE_ATTEMPTS = 8
-local restoreAttempts = {}
-
 local function RestoreMountSpeedSlots(db, slots)
     local previous = db.mountSpeedPrevious or {}
     for _, slot in ipairs(slots) do
@@ -244,34 +239,19 @@ local function RestoreMountSpeedSlots(db, slots)
         if target and target ~= false then
             local targetID = GetItemIDFromLinkOrID(target)
             local currentID = GetInventoryItemID("player", slot)
-            -- Compare by item ID only: a saved item link changes when the character levels
-            -- (link level field), so an exact link match could never succeed again.
-            if not targetID then
-                restored = true -- unreadable entry: drop it
-            elseif currentID == targetID then
-                restored = true
-            elseif ATS:GetItemCountSafe(targetID, false) == 0 then
-                restored = true -- sold, banked or destroyed: nothing to restore
-            else
+            if not targetID or currentID ~= targetID or (type(target) == "string" and GetInventoryItemLink("player", slot) ~= target) then
                 EquipItem(target, slot)
                 MarkMountSpeedEquip(slot)
-                restored = GetInventoryItemID("player", slot) == targetID
+                restored = GetInventoryItemLink("player", slot) == target or (type(target) == "number" and GetInventoryItemID("player", slot) == target)
             end
         elseif target == false then
             restored = UnequipInventorySlot(slot)
         else
-            restored = true
+            restored = false
         end
 
         if restored then
             previous[slot] = nil
-            restoreAttempts[slot] = nil
-        elseif target ~= nil then
-            restoreAttempts[slot] = (restoreAttempts[slot] or 0) + 1
-            if restoreAttempts[slot] >= MAX_RESTORE_ATTEMPTS then
-                previous[slot] = nil
-                restoreAttempts[slot] = nil
-            end
         end
     end
 
@@ -866,16 +846,6 @@ function ATS:RestoreMountSpeedGear()
 
     RestoreMountSpeedSlots(db, MOUNT_SPEED_RESTORE_SLOTS)
     return not db.mountSpeedActive
-end
-
--- Clears every pending mount-speed restore (used by /ats resetmount).
-function ATS:ClearMountSpeedRestore()
-    Ensure()
-    local db = AutoTrinketSwitcherCharDB
-    db.mountSpeedPrevious = nil
-    db.mountSpeedActive = false
-    for slot in pairs(restoreAttempts) do restoreAttempts[slot] = nil end
-    if self.UpdateButtons then self:UpdateButtons() end
 end
 
 function ATS:RestoreMountSpeedTrinkets()
