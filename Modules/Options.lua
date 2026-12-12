@@ -394,24 +394,46 @@ function ATS:CreateOptions()
 
         swatch:SetScript("OnClick", function()
             local c = db.colors[key]
-            local function setColor(restore)
-                local r, g, b
-                if restore then
-                    r, g, b = unpack(restore)
-                else
-                    r, g, b = ColorPickerFrame:GetColorRGB()
-                end
+            local function apply(r, g, b)
                 c.r, c.g, c.b = r, g, b
                 Update()
                 ATS:ApplyColorSettings()
                 ATS:UpdateReadyAlerts()
                 if ATS.UpdateButtons then ATS:UpdateButtons() end
             end
-            ColorPickerFrame.func, ColorPickerFrame.swatchFunc, ColorPickerFrame.cancelFunc = setColor, setColor, setColor
-            ColorPickerFrame.hasOpacity = false
-            ColorPickerFrame.previousValues = {c.r, c.g, c.b}
-            ColorPickerFrame:SetColorRGB(c.r, c.g, c.b)
-            ColorPickerFrame:Show()
+            local function onChange()
+                apply(ColorPickerFrame:GetColorRGB())
+            end
+            local function onCancel(prev)
+                prev = prev or ColorPickerFrame.previousValues
+                if type(prev) == "table" then
+                    apply(prev.r or prev[1], prev.g or prev[2], prev.b or prev[3])
+                end
+            end
+
+            if ColorPickerFrame.SetupColorPickerAndShow then
+                -- Modern API (Retail 10.2.5+, newer Classic clients)
+                ColorPickerFrame:SetupColorPickerAndShow({
+                    r = c.r, g = c.g, b = c.b,
+                    hasOpacity = false,
+                    swatchFunc = onChange,
+                    cancelFunc = onCancel,
+                })
+            else
+                -- Legacy API
+                ColorPickerFrame:Hide()
+                ColorPickerFrame.func = onChange
+                ColorPickerFrame.swatchFunc = onChange
+                ColorPickerFrame.cancelFunc = onCancel
+                ColorPickerFrame.opacityFunc = nil
+                ColorPickerFrame.hasOpacity = false
+                ColorPickerFrame.previousValues = { c.r, c.g, c.b }
+                ColorPickerFrame:SetColorRGB(c.r, c.g, c.b)
+                ShowUIPanel(ColorPickerFrame)
+            end
+            -- Keep the picker above the options window (both use DIALOG strata)
+            ColorPickerFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+            ColorPickerFrame:Raise()
         end)
 
         Update()

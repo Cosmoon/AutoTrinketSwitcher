@@ -2,6 +2,9 @@
 
 All notable changes to AutoTrinketSwitcher are documented here.
 
+## 2.4.5 - 2026-12-12
+- Fixed clicking a colour swatch in the options not opening the colour picker on current clients. The addon now uses the new colour picker API when it's available, and the picker opens above the options window.
+
 ## 2.4.4 - 2026-12-12
 - Restored the libraries, modules, sounds and support files that were missing from the 2.4.3 package. 2.4.3 failed to load with errors such as `attempt to index global 'AutoTrinketSwitcherCompatibility'`; 2.4.4 includes every 2.4.3 change and loads normally again.
 - New addon logo.
