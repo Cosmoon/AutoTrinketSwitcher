@@ -33,7 +33,7 @@ local function IsValidSpecialTrinketMode(itemID, mode)
     return false
 end
 
-local function FindPlayerAura(spellID, fallbackName)
+local function FindPlayerAuraRaw(spellID, fallbackName)
     if UnitBuff and spellID then
         for i = 1, 40 do
             local name, _, _, _, duration, expirationTime, _, _, _, auraSpellID = UnitBuff("player", i)
@@ -64,6 +64,29 @@ local function FindPlayerAura(spellID, fallbackName)
     end
 
     return false
+end
+
+local function IsSecret(value)
+    return issecretvalue and value ~= nil and issecretvalue(value) or false
+end
+
+-- Auras can be "secret" (e.g. in combat or with nameplates shown). Reading them
+-- from addon code then throws, so the lookup runs in pcall and falls back to the
+-- last known result for that spell.
+local lastAuraResult = {}
+
+local function FindPlayerAura(spellID, fallbackName)
+    local key = spellID or fallbackName or "?"
+    local ok, found, duration, expirationTime = pcall(FindPlayerAuraRaw, spellID, fallbackName)
+    if not ok or IsSecret(found) then
+        local last = lastAuraResult[key]
+        if last then return last.found, last.duration, last.expirationTime end
+        return false
+    end
+    if IsSecret(duration) then duration = nil end
+    if IsSecret(expirationTime) then expirationTime = nil end
+    lastAuraResult[key] = { found = found and true or false, duration = duration, expirationTime = expirationTime }
+    return found, duration, expirationTime
 end
 
 local function GetPlayerAuraCooldownBySpell(spellID, fallbackName, fallbackDuration)

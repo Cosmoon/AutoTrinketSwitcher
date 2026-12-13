@@ -582,7 +582,12 @@ local function ItemHasUse(itemID)
     return GetItemUseSpellName(itemID) ~= nil
 end
 
-local function IsItemEffectActive(itemID)
+-- Auras can be "secret" (e.g. in combat or with nameplates shown). Reading them
+-- from addon code then throws, so the scan runs in pcall and falls back to the
+-- last known result per item.
+local lastEffectActive = {}
+
+local function ScanItemEffectActive(itemID)
     local special = ATS:GetSpecialTrinket(itemID)
     if special and special.isEffectActive and special.isEffectActive(ATS, itemID) then return true end
     if not itemID then return false end
@@ -605,11 +610,21 @@ local function IsItemEffectActive(itemID)
         else
             break
         end
-        if not name then break end
+        if name == nil then break end
+        if IsSecret(name) then return nil end -- can't tell right now
         if name == spellName then return true end
     end
 
     return false
+end
+
+local function IsItemEffectActive(itemID)
+    if not itemID then return false end
+    local ok, result = pcall(ScanItemEffectActive, itemID)
+    if ok and result ~= nil then
+        lastEffectActive[itemID] = result and true or false
+    end
+    return lastEffectActive[itemID] or false
 end
 
 local function SlotTrinketReady(slot)
