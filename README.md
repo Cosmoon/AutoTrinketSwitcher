@@ -55,7 +55,6 @@ Notes
 - Classic/TBC/Retail: one riding trinket is equipped at a time. The previous equipment is restored after dismount; failed restoration is retained for retry.
 - Mount controls appear only when relevant gear is detected. Alt + Click (left or right) on the minimap toggles mount-speed trinket swapping.
 - TBC mages retain Serpent-Coil Braid modes; TBC warriors retain Solarian's Sapphire modes. Options appear for owned, equipped or queued items. Hidden settings are preserved.
-- Tests: `python tests/test_compatibility.py` (requires Python and lupa). Mocked Lua 5.1 checks do not replace in-game testing.
 
 Talent-based queues
 - AutoTrinketSwitcher tracks separate queue sets per talent build.

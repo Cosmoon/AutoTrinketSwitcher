@@ -1,1 +1,12 @@
 AutoTrinketSwitcher.code-workspace
+
+# Development files: keep them local, never on GitHub
+tests/
+tools/
+__pycache__/
+*.pyc
+AGENTS.md
+DEVELOPMENT.md
+CLAUDE.md
+.claude/
+*.code-workspace
