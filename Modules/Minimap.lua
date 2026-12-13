@@ -14,6 +14,7 @@ function ATS:OnMinimapClick(mouse)
     elseif IsShiftKeyDown() then
         AutoTrinketSwitcherCharDB.lockWindows = not AutoTrinketSwitcherCharDB.lockWindows
         if self.UpdateLockState then self:UpdateLockState() end
+        if self.RefreshOptionCheckboxes then self:RefreshOptionCheckboxes() end
     elseif IsControlKeyDown() then
         local manual = AutoTrinketSwitcherCharDB.manual or {}
         local on = not ((manual[13]) and (manual[14]))

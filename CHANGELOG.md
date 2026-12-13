@@ -2,6 +2,16 @@
 
 All notable changes to AutoTrinketSwitcher are documented here.
 
+## 2.4.7 - 2026-12-13
+- Added keybinds for the trinket slots. Set them under Options > Keybinds (click the button, then press a key; right-click clears), or under AddOns > AutoTrinketSwitcher in the game's Key Bindings menu.
+- The keybind is shown in the top-right corner of each slot, shortened like action-bar hotkeys (for example `SM4` for Shift + Mouse Button 4). Turn it off with "Show keybinds on slots", and pick its colour with "Keybind colour" next to it.
+- Added a What's new window that appears once per account after an update. Tick "Don't show this after future updates" to stop it, or toggle "Show what's new after updates" in Options. Open it any time with `/ats whatsnew` or the What's new button at the top right of Options; `/ats resetwhatsnew` makes it appear again on the next login.
+- The options window now uses the game's own Options window frame and follows the look of the game's addon settings: section titles between lines instead of boxes, a header with logo, version and author, a Close button, and the game's own settings sliders with arrow buttons on both ends and a value box you can type into.
+- General settings are split into General, Display, Tooltips and Mount speed sections in three columns. The Mount speed section only appears when you have mount-speed gear.
+- With DarkMode installed, the options window frame now takes the colour DarkMode uses for the game's windows, so it matches them instead of staying gold.
+- With ClassicFrames installed, the options window gets the same classic frame as the game's Options window.
+- Fixed the options not showing changes made with minimap shortcuts: Alt + click (mount-speed trinkets) and Shift + click (lock windows) now update their checkboxes.
+
 ## 2.4.6 - 2026-12-13
 - Fixed `Auras cannot be accessed when secret while tainted by 'AutoTrinketSwitcher'` errors on current clients, for example when hovering over the minimap icon. They happened most often with nameplates turned on or in combat.
 - Buff checks for Gift of Galloping, trinket use effects and special trinkets such as Serpent-Coil Braid now skip auras the game keeps hidden from addons, and use the last known state until the buff can be read again.
