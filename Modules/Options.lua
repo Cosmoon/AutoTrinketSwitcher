@@ -1,40 +1,93 @@
 local ATS = AutoTrinketSwitcherFrame
 
+-- Re-read every options checkbox from the saved settings, so changes made elsewhere
+-- (minimap shortcuts, slash commands) show up in the options window.
+function ATS:RefreshOptionCheckboxes()
+    local db = AutoTrinketSwitcherCharDB
+    if not db then return end
+    for key, cb in pairs(self.optionCheckboxesByKey or {}) do
+        cb:SetChecked(db[key] and true or false)
+    end
+    if self.optionCheckboxes then
+        local tooltip = self.optionCheckboxes.tooltipMode
+        if tooltip then tooltip:SetChecked(db.tooltipMode ~= "OFF") end
+        local whatsNew = self.optionCheckboxes.whatsNew
+        if whatsNew and self.IsWhatsNewEnabled then whatsNew:SetChecked(self:IsWhatsNewEnabled()) end
+    end
+    if self.UpdateOptionsAutoCheckbox then self:UpdateOptionsAutoCheckbox() end
+end
+
 function ATS:CreateOptions()
     local panel = CreateFrame("Frame")
     panel.name = "AutoTrinketSwitcher"
 
     local db = AutoTrinketSwitcherCharDB
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("AutoTrinketSwitcher")
+    local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local version = getMeta and getMeta("AutoTrinketSwitcher", "Version") or nil
+    local author = getMeta and getMeta("AutoTrinketSwitcher", "Author") or nil
+
+    local logo = panel:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(40, 40)
+    logo:SetPoint("TOPLEFT", 16, -12)
+    logo:SetTexture("Interface\\AddOns\\AutoTrinketSwitcher\\Media\\AutoTrinketSwitche_Logo")
+
+    local titleText = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+    titleText:SetPoint("TOPLEFT", logo, "TOPRIGHT", 8, -1)
+    titleText:SetText("AutoTrinketSwitcher" .. (version and (" (v" .. version .. ")") or ""))
+
+    local byline = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    byline:SetPoint("TOPLEFT", titleText, "BOTTOMLEFT", 0, -4)
+    byline:SetText(author and ("by " .. author) or "")
+
+    -- Invisible anchor below the header; the first section hangs off it
+    local title = CreateFrame("Frame", nil, panel)
+    title:SetSize(1, 1)
+    title:SetPoint("TOPLEFT", logo, "BOTTOMLEFT", 0, -4)
 
     local template = BackdropTemplateMixin and "BackdropTemplate" or nil
     local function CreateBox(text, anchor, offset)
-        local box = CreateFrame("Frame", nil, panel, template)
+        local box = CreateFrame("Frame", nil, panel)
         box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, offset or -8)
         box:SetPoint("RIGHT", panel, -16, 0)
-        if box.SetBackdrop then
-            box:SetBackdrop({
-                bgFile = "Interface/Tooltips/UI-Tooltip-Background",
-                edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
-                tile = true, tileSize = 16, edgeSize = 16,
-                insets = { left = 3, right = 3, top = 3, bottom = 3 },
-            })
-            box:SetBackdropColor(0, 0, 0, 0.25)
-        end
+
+        -- Layout anchor: same place and size as the old box header, kept invisible
         local header = box:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         header:SetPoint("TOPLEFT", 16, -16)
         header:SetText(text)
+        header:SetAlpha(0)
+
+        -- Visible heading in the style of the game's addon options
+        local label = box:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        label:SetPoint("CENTER", box, "TOP", 0, -20)
+        label:SetText(text)
+        local function Line(point, rel)
+            local line = box:CreateTexture(nil, "BACKGROUND")
+            line:SetHeight(8)
+            line:SetTexture("Interface\\Tooltips\\UI-Tooltip-Border")
+            line:SetTexCoord(0.81, 0.94, 0.5, 1)
+            return line
+        end
+        local left = Line()
+        left:SetPoint("LEFT", box, "TOPLEFT", 16, -20)
+        left:SetPoint("RIGHT", label, "LEFT", -6, 0)
+        local right = Line()
+        right:SetPoint("LEFT", label, "RIGHT", 6, 0)
+        right:SetPoint("RIGHT", box, "TOPRIGHT", -16, -20)
+        box.heading = label
         return box, header
     end
 
     local function CreateCheck(parent, label, key, anchor)
         local cb = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
+        cb.Text:SetFontObject("GameFontHighlight")
         cb.Text:SetText(label)
         cb:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
         cb:SetChecked(db[key])
+        if key ~= "autoSwitch" then
+            ATS.optionCheckboxesByKey = ATS.optionCheckboxesByKey or {}
+            ATS.optionCheckboxesByKey[key] = cb
+        end
         cb:SetScript("OnClick", function(self)
             if key == "autoSwitch" and ATS and ATS.SetGlobalAutoSwitch then
                 ATS:SetGlobalAutoSwitch(self:GetChecked())
@@ -47,6 +100,7 @@ function ATS:CreateOptions()
                 if ATS.UpdateMenuCooldowns then ATS:UpdateMenuCooldowns() end
             end
             if key == "largeNumbers" then ATS:UpdateCooldownFont() end
+            if key == "showKeybinds" and ATS.UpdateKeybindTexts then ATS:UpdateKeybindTexts() end
             if key == "lockWindows" then ATS:UpdateLockState() end
             if key == "macroReadyGlowEnabled" then
                 ATS:RefreshMacroButtons()
@@ -78,6 +132,7 @@ function ATS:CreateOptions()
 
     local function CreateTooltipCheck(parent, label, anchor)
         local cb = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
+        cb.Text:SetFontObject("GameFontHighlight")
         cb.Text:SetText(label)
         cb:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
         cb:SetChecked(db.tooltipMode ~= "OFF")
@@ -89,71 +144,235 @@ function ATS:CreateOptions()
         return cb
     end
 
-    local function EnsureSliderTrack(slider)
-        if slider.atsTrack then return end
-        local track = slider:CreateTexture(nil, "ARTWORK")
-        track:SetTexture("Interface\\Buttons\\UI-SliderBar-Background")
-        track:SetHorizTile(true)
-        track:SetVertTile(false)
-        track:SetPoint("LEFT", slider, "LEFT", 10, 0)
-        track:SetPoint("RIGHT", slider, "RIGHT", -10, 0)
-        track:SetHeight(8)
-
-        local border = slider:CreateTexture(nil, "ARTWORK")
-        border:SetTexture("Interface\\Buttons\\UI-SliderBar-Border")
-        border:SetPoint("LEFT", track, "LEFT", -3, 0)
-        border:SetPoint("RIGHT", track, "RIGHT", 3, 0)
-        border:SetHeight(12)
-
-        slider.atsTrack = track
-        slider.atsBorder = border
+    -- The game's own settings slider (MinimalSliderTemplate) with arrow buttons on both ends.
+    -- Falls back to the classic thin slider when a client doesn't have that template.
+    -- Creates <name>Text, <name>Low and <name>High font strings like OptionsSliderTemplate did.
+    local function AddStepper(slider, parent, forward)
+        local btn = CreateFrame("Button", nil, parent)
+        btn:SetSize(forward and 9 or 11, forward and 18 or 19)
+        if forward then
+            btn:SetPoint("LEFT", slider, "RIGHT", 4, 0)
+        else
+            btn:SetPoint("RIGHT", slider, "LEFT", -4, 0)
+        end
+        local tex = btn:CreateTexture(nil, "BACKGROUND")
+        tex:SetAllPoints(btn)
+        if not tex:SetAtlas(forward and "Minimal_SliderBar_Button_Right" or "Minimal_SliderBar_Button_Left") then
+            return nil
+        end
+        btn.tex = tex
+        btn:SetScript("OnClick", function()
+            local step = slider:GetValueStep() or 1
+            local minV, maxV = slider:GetMinMaxValues()
+            local v = slider:GetValue() + (forward and step or -step)
+            slider:SetValue(math.max(minV, math.min(maxV, v)))
+            if PlaySound and SOUNDKIT and SOUNDKIT.U_CHAT_SCROLL_BUTTON then
+                PlaySound(SOUNDKIT.U_CHAT_SCROLL_BUTTON)
+            end
+        end)
+        return btn
     end
 
-    -- General settings box
-    local generalBox, gHeader = CreateBox("General settings", title)
-    local gColLeftX, gColRightX = 16, 260
+    local function CreateSlider(name, parent)
+        local ok, slider = pcall(CreateFrame, "Slider", name, parent, "MinimalSliderTemplate")
+        local gameSlider = ok and slider and slider.Thumb ~= nil
+        if gameSlider then
+            slider.Back = AddStepper(slider, parent, false)
+            slider.Forward = AddStepper(slider, parent, true)
+            slider:SetObeyStepOnDrag(true)
+        else
+            slider = _G[name] or CreateFrame("Slider", name, parent, template)
+        end
+        slider:SetOrientation("HORIZONTAL")
+        if not gameSlider then
+            slider:SetHeight(15)
+            slider:SetHitRectInsets(0, 0, -10, 0)
+        end
+        if not gameSlider and slider.SetBackdrop then
+            slider:SetBackdrop({
+                bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+                edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+                tile = true, tileSize = 8, edgeSize = 8,
+                insets = { left = 3, right = 3, top = 6, bottom = 6 },
+            })
+        end
+        if not gameSlider then
+            slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+        end
+        -- No mouse wheel on sliders: the wheel scrolls the options page instead
+        slider:EnableMouseWheel(false)
+
+        local text = slider:CreateFontString(name .. "Text", "ARTWORK", "GameFontNormal")
+        text:SetPoint("BOTTOM", slider, "TOP", 0, 2)
+        local low = slider:CreateFontString(name .. "Low", "ARTWORK", "GameFontHighlightSmall")
+        low:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", 2, gameSlider and 0 or 3)
+        local high = slider:CreateFontString(name .. "High", "ARTWORK", "GameFontHighlightSmall")
+        high:SetPoint("TOPRIGHT", slider, "BOTTOMRIGHT", -2, gameSlider and 0 or 3)
+        slider.Text, slider.Low, slider.High = text, low, high
+        return slider
+    end
+
+    -- Slider look from the game's addon options: gold title above, value box below
+    local styledSliders = {}
+    local function StyleSlider(slider, titleText, minV, maxV, step, onSet)
+        local name = slider:GetName()
+        local text = _G[name .. "Text"]
+        text:SetFontObject("GameFontNormal")
+        text:SetText(titleText)
+        local box = CreateFrame("EditBox", nil, slider, template)
+        box:SetSize(70, 14)
+        box:SetPoint("TOP", slider, "BOTTOM", 0, 0)
+        box:SetAutoFocus(false)
+        box:EnableMouse(true)
+        if box.SetBackdrop then
+            box:SetBackdrop({
+                bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
+                edgeFile = "Interface\\ChatFrame\\ChatFrameBackground",
+                tile = true, tileSize = 5, edgeSize = 1,
+            })
+            box:SetBackdropColor(0, 0, 0, 0.5)
+            box:SetBackdropBorderColor(0.3, 0.3, 0.3, 0.8)
+        end
+        box:SetJustifyH("CENTER")
+        box:SetFontObject("GameFontHighlightSmall")
+        box:SetMaxLetters(4)
+        local function Show(v)
+            box:SetText(tostring(math.floor((v or 0) + 0.5)))
+            local lo, hi = slider:GetMinMaxValues()
+            for _, b in ipairs({ slider.Back or false, slider.Forward or false }) do
+                if b then
+                    local atEnd = (b == slider.Back and v <= lo) or (b == slider.Forward and v >= hi)
+                    b:SetEnabled(not atEnd)
+                    if b.tex.SetDesaturated then b.tex:SetDesaturated(atEnd) end
+                    b.tex:SetAlpha(atEnd and 0.5 or 1)
+                end
+            end
+        end
+        box:SetScript("OnEnterPressed", function(self)
+            local v = tonumber(self:GetText())
+            if v then
+                v = math.max(minV, math.min(maxV, math.floor(v / step + 0.5) * step))
+                slider:SetValue(v)
+            end
+            Show(slider:GetValue())
+            self:ClearFocus()
+        end)
+        box:SetScript("OnEscapePressed", function(self)
+            Show(slider:GetValue())
+            self:ClearFocus()
+        end)
+        box:SetScript("OnEditFocusLost", function(self) Show(slider:GetValue()) end)
+        -- Hooked later (after each slider sets its own OnValueChanged, which would replace it)
+        slider.atsShowValue = Show
+        styledSliders[#styledSliders + 1] = slider
+        Show(slider:GetValue())
+        slider.valueBox = box
+        return box
+    end
+
+    -- Three-column grid used by the checkbox sections
+    local gColLeftX, gColRightX = 16, 268
     local gRowY = -16
-    local g1 = CreateCheck(generalBox, "Enable auto switching", "autoSwitch", gHeader)
-    local g2 = CreateCheck(generalBox, "Show cooldown numbers", "showCooldownNumbers", gHeader)
-    local g3 = CreateCheck(generalBox, "Use large cooldown numbers", "largeNumbers", gHeader)
-    local g4 = CreateCheck(generalBox, "Lock windows", "lockWindows", gHeader)
-    local gTooltip = CreateTooltipCheck(generalBox, "Show tooltips", gHeader)
-
-    -- New: default tooltip anchoring toggle
-    local g5 = CreateCheck(generalBox, "Use default tooltip position", "useDefaultTooltipAnchor", gHeader)
-    local g6 = CreateCheck(generalBox, "Use tiny tooltips", "tinyTooltips", gHeader)
-    local g7 = CreateCheck(generalBox, "Hold ALT for full tooltips", "altFullTooltips", gHeader)
-    local g8 = CreateCheck(generalBox, "Block other addon info in tooltips", "cleanTooltips", gHeader)
-    local g9 = CreateCheck(generalBox, "Trinket ready glow", "readyGlowEnabled", gHeader)
-    local g10 = CreateCheck(generalBox, "Use mount-speed manager", "useMountSpeedManager", gHeader)
-
-    local g11 = CreateCheck(generalBox, "Swap mount-speed trinkets", "mountSpeedTrinketsEnabled", gHeader)
-    local g12 = CreateCheck(generalBox, "Swap mount-speed two-handers", "mountSpeedWeaponsEnabled", gHeader)
-    g12:Hide()
-    -- Reposition into two columns
-    local function PlaceCheck(cb, col, row)
+    local COLUMN_X = { 16, 268, 520 }
+    local function PlaceIn(header, cb, col, row)
         cb:ClearAllPoints()
-        local x = (col == 1) and gColLeftX or gColRightX
-        cb:SetPoint("TOPLEFT", gHeader, "BOTTOMLEFT", x, gRowY - (row - 1) * 28)
+        cb:SetPoint("TOPLEFT", header, "BOTTOMLEFT", COLUMN_X[col], gRowY - (row - 1) * 28)
     end
+
+    -- General
+    local generalBox, gHeader = CreateBox("General", title)
+    local g1 = CreateCheck(generalBox, "Enable auto switching", "autoSwitch", gHeader)
+    local g4 = CreateCheck(generalBox, "Lock windows", "lockWindows", gHeader)
+    local function PlaceCheck(cb, col, row) PlaceIn(gHeader, cb, col, row) end
     PlaceCheck(g1, 1, 1)
-    PlaceCheck(g2, 1, 2)
-    PlaceCheck(g3, 1, 3)
-    PlaceCheck(g9, 1, 4)
-    PlaceCheck(g4, 1, 5)
-    PlaceCheck(g10, 1, 6)
-    PlaceCheck(g11, 2, 6)
-    PlaceCheck(g12, 1, 7)
-    PlaceCheck(gTooltip, 2, 1)
-    PlaceCheck(g5, 2, 2)
-    PlaceCheck(g6, 2, 3)
-    PlaceCheck(g7, 2, 4)
-    PlaceCheck(g8, 2, 5)
+    PlaceCheck(g4, 2, 1)
+
+    -- Display
+    local displayBox, dHeader = CreateBox("Display", generalBox, -8)
+    local g2 = CreateCheck(displayBox, "Show cooldown numbers", "showCooldownNumbers", dHeader)
+    local g3 = CreateCheck(displayBox, "Use large cooldown numbers", "largeNumbers", dHeader)
+    local g9 = CreateCheck(displayBox, "Trinket ready glow", "readyGlowEnabled", dHeader)
+    PlaceIn(dHeader, g2, 1, 1)
+    PlaceIn(dHeader, g3, 2, 1)
+    PlaceIn(dHeader, g9, 3, 1)
+
+    -- Tooltips
+    local tooltipBox, tHeader = CreateBox("Tooltips", displayBox, -8)
+    local gTooltip = CreateTooltipCheck(tooltipBox, "Show tooltips", tHeader)
+    local g5 = CreateCheck(tooltipBox, "Use default tooltip position", "useDefaultTooltipAnchor", tHeader)
+    local g6 = CreateCheck(tooltipBox, "Use tiny tooltips", "tinyTooltips", tHeader)
+    local g7 = CreateCheck(tooltipBox, "Hold ALT for full tooltips", "altFullTooltips", tHeader)
+    local g8 = CreateCheck(tooltipBox, "Block other addon info in tooltips", "cleanTooltips", tHeader)
+    PlaceIn(tHeader, gTooltip, 1, 1)
+    PlaceIn(tHeader, g5, 2, 1)
+    PlaceIn(tHeader, g6, 3, 1)
+    PlaceIn(tHeader, g7, 1, 2)
+    PlaceIn(tHeader, g8, 2, 2)
+
+    -- Mount speed (only shown when relevant mount gear is detected)
+    local mountBox, mtHeader = CreateBox("Mount speed", tooltipBox, -8)
+    local g10 = CreateCheck(mountBox, "Use mount-speed manager", "useMountSpeedManager", mtHeader)
+    local g11 = CreateCheck(mountBox, "Swap mount-speed trinkets", "mountSpeedTrinketsEnabled", mtHeader)
+    local g12 = CreateCheck(mountBox, "Swap mount-speed two-handers", "mountSpeedWeaponsEnabled", mtHeader)
+    g12:Hide()
+    PlaceIn(mtHeader, g10, 1, 1)
+    PlaceIn(mtHeader, g11, 2, 1)
+    PlaceIn(mtHeader, g12, 3, 1)
+
+    -- What's new pop-up (account-wide setting)
+    local gWhatsNew = CreateFrame("CheckButton", nil, generalBox, "InterfaceOptionsCheckButtonTemplate")
+    gWhatsNew.Text:SetFontObject("GameFontHighlight")
+    gWhatsNew.Text:SetText("Show what's new after updates")
+    PlaceCheck(gWhatsNew, 3, 1)
+    gWhatsNew:SetChecked(ATS:IsWhatsNewEnabled())
+    gWhatsNew:SetScript("OnClick", function(self) ATS:SetWhatsNewEnabled(self:GetChecked()) end)
+    gWhatsNew:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Show what's new after updates")
+        GameTooltip:AddLine("Shows a short summary of the changes once per account after the addon updates. This setting applies to all your characters.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    gWhatsNew:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- What's new button, on the title line at the right
+    local whatsNewBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    whatsNewBtn:SetSize(110, 22)
+    whatsNewBtn:SetPoint("RIGHT", panel, "TOPRIGHT", -16, -32)
+    whatsNewBtn:SetText("What's new")
+    whatsNewBtn:SetScript("OnClick", function() ATS:ShowWhatsNew() end)
+
+    -- Keybinds settings box
+    local keybindBox, kHeader = CreateBox("Keybinds", mountBox, -8)
+    local gKeys = CreateCheck(keybindBox, "Show keybinds on slots", "showKeybinds", kHeader)
+    gKeys:ClearAllPoints()
+    gKeys:SetPoint("TOPLEFT", kHeader, "BOTTOMLEFT", gColLeftX, gRowY)
+
+    local kb13Label = keybindBox:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    kb13Label:SetPoint("TOPLEFT", kHeader, "BOTTOMLEFT", gColLeftX + 4, gRowY - 28 - 6)
+    kb13Label:SetText("Slot 13 keybind")
+    local kb13 = ATS:CreateKeybindCaptureButton(keybindBox, 13)
+    kb13:SetPoint("LEFT", kb13Label, "LEFT", 120, 0)
+    local kb14Label = keybindBox:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    kb14Label:SetPoint("TOPLEFT", kHeader, "BOTTOMLEFT", gColLeftX + 4, gRowY - 2 * 28 - 6)
+    kb14Label:SetText("Slot 14 keybind")
+    local kb14 = ATS:CreateKeybindCaptureButton(keybindBox, 14)
+    kb14:SetPoint("LEFT", kb14Label, "LEFT", 120, 0)
+
+    local kbHint = keybindBox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    kbHint:SetPoint("LEFT", kb13, "RIGHT", 12, 0)
+    kbHint:SetPoint("RIGHT", keybindBox, "RIGHT", -16, 0)
+    kbHint:SetJustifyH("LEFT")
+    kbHint:SetText("Click, then press a key. Escape cancels, right-click clears.")
+    local kbHint2 = keybindBox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    kbHint2:SetPoint("LEFT", kb14, "RIGHT", 12, 0)
+    kbHint2:SetPoint("RIGHT", keybindBox, "RIGHT", -16, 0)
+    kbHint2:SetJustifyH("LEFT")
+    kbHint2:SetText("Also under AddOns in the game's Key Bindings menu.")
 
     -- menu-only-out-of-combat moved to Menu settings below
 
     -- Special trinkets settings box; hidden when no supported special trinkets are detected/configured.
-    local specialBox, sHeader = CreateBox("Special trinkets", generalBox, -16)
+    local specialBox, sHeader = CreateBox("Special trinkets", keybindBox, -16)
     local specialRows = {}
 
     local function CreateSpecialTrinketRow(index)
@@ -256,7 +475,7 @@ function ATS:CreateOptions()
     menuOOC:SetPoint("TOPLEFT", mHeader, "BOTTOMLEFT", 16, -8)
 
     -- Sorting dropdown (second line, next to position)
-    local sortLabel = menuBox:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local sortLabel = menuBox:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     sortLabel:SetText("Sort by")
     local sortDrop = CreateFrame("Frame", "ATSSortDropdown", menuBox, "UIDropDownMenuTemplate")
     local sortModes = { QUEUED_FIRST = "Queued first", ALPHA = "Name", ILEVEL = "Item level" }
@@ -279,7 +498,7 @@ function ATS:CreateOptions()
     UIDropDownMenu_SetSelectedValue(sortDrop, db.menuSortMode)
 
     -- Second line (more space): position + sort by
-    local posLabel = menuBox:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local posLabel = menuBox:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     posLabel:SetPoint("TOPLEFT", mHeader, "BOTTOMLEFT", 16, -50)
     posLabel:SetText("Show menu on")
 
@@ -309,21 +528,19 @@ function ATS:CreateOptions()
 
     -- (wrap direction will be a toggle button next to Wrap at)
 
-    local wrapSlider = CreateFrame("Slider", "ATSWrapSlider", menuBox, "OptionsSliderTemplate")
-    wrapSlider:SetPoint("TOPLEFT", posLabel, "BOTTOMLEFT", -16, -40)
+    local wrapSlider = CreateSlider("ATSWrapSlider", menuBox)
+    wrapSlider:SetPoint("TOPLEFT", posLabel, "BOTTOMLEFT", 15, -40)
     wrapSlider:SetMinMaxValues(1, 30)
     wrapSlider:SetValueStep(1)
     wrapSlider:SetObeyStepOnDrag(true)
     wrapSlider:SetWidth(200)
-    EnsureSliderTrack(wrapSlider)
     wrapSlider:SetValue(db.wrapAt)
     ATSWrapSliderLow:SetText("1")
     ATSWrapSliderHigh:SetText("30")
-    _G[wrapSlider:GetName() .. "Text"]:SetText("Wrap at: " .. db.wrapAt)
+    StyleSlider(wrapSlider, "Wrap at", 1, 30, 1)
     wrapSlider:SetScript("OnValueChanged", function(self, value)
         value = math.floor(value + 0.5)
         db.wrapAt = value
-        _G[self:GetName() .. "Text"]:SetText("Wrap at: " .. value)
         if ATS.menu and ATS.menu:IsShown() and ATS.menu.anchor then
             ATS:ShowMenu(ATS.menu.anchor)
         end
@@ -350,25 +567,19 @@ function ATS:CreateOptions()
     end)
 
     -- Queue font size (third line, next to Wrap At)
-    local qLabel = menuBox:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    qLabel:SetPoint("LEFT", wrapDirBtn, "RIGHT", 40, 0)
-    qLabel:SetText("Queue font size")
-
-    local qSlider = CreateFrame("Slider", "ATSQueueNumSizeSlider", menuBox, "OptionsSliderTemplate")
-    qSlider:SetPoint("LEFT", qLabel, "RIGHT", 12, 0)
+    local qSlider = CreateSlider("ATSQueueNumSizeSlider", menuBox)
+    qSlider:SetPoint("LEFT", wrapDirBtn, "RIGHT", 60, 0)
     qSlider:SetMinMaxValues(8, 24)
     qSlider:SetValueStep(1)
     qSlider:SetObeyStepOnDrag(true)
     qSlider:SetWidth(200)
-    EnsureSliderTrack(qSlider)
     qSlider:SetValue(db.queueNumberSize or 12)
     _G[qSlider:GetName() .. "Low"]:SetText("8")
     _G[qSlider:GetName() .. "High"]:SetText("24")
-    _G[qSlider:GetName() .. "Text"]:SetText("Size: " .. (db.queueNumberSize or 12))
+    StyleSlider(qSlider, "Queue font size", 8, 24, 1)
     qSlider:SetScript("OnValueChanged", function(self, value)
         value = math.floor(value + 0.5)
         db.queueNumberSize = value
-        _G[self:GetName() .. "Text"]:SetText("Size: " .. value)
         ATS:ApplyMenuQueueFont()
     end)
 
@@ -383,7 +594,7 @@ function ATS:CreateOptions()
         swatch.tex:SetAllPoints(true)
         swatch.tex:SetTexture("Interface/ChatFrame/ChatFrameColorSwatch")
 
-        local text = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local text = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         text:SetPoint("LEFT", swatch, "RIGHT", 4, 0)
         text:SetText(label)
 
@@ -440,6 +651,11 @@ function ATS:CreateOptions()
         return swatch
     end
 
+    -- Keybind text colour, on the same line as "Show keybinds on slots"
+    local keybindColor = CreateColorOption(keybindBox, "Keybind colour", "keybind", kHeader)
+    keybindColor:ClearAllPoints()
+    keybindColor:SetPoint("LEFT", gKeys, "LEFT", gColRightX - gColLeftX + 6, 0)
+
     local alertBox, aHeader = CreateBox("Trinket ready alerts", colorBox, -12)
     local macroCheck = CreateCheck(alertBox, "Glow on /use 13 or /use 14 macros", "macroReadyGlowEnabled", aHeader)
     macroCheck:ClearAllPoints()
@@ -453,24 +669,22 @@ function ATS:CreateOptions()
     local macroColor14 = CreateColorOption(alertBox, "Slot 14 ready", "macroReadyGlow14", aHeader, -52)
     macroColor14:ClearAllPoints()
     macroColor14:SetPoint("TOPLEFT", aHeader, "BOTTOMLEFT", 430, -52)
-    local glowWidth = CreateFrame("Slider", "ATSMacroReadyGlowWidth", alertBox, "OptionsSliderTemplate")
-    glowWidth:SetPoint("TOPLEFT", macroCheck, "BOTTOMLEFT", 8, -24)
+    local glowWidth = CreateSlider("ATSMacroReadyGlowWidth", alertBox)
+    glowWidth:SetPoint("TOPLEFT", macroCheck, "BOTTOMLEFT", 21, -24)
     glowWidth:SetWidth(200)
     glowWidth:SetMinMaxValues(1, 10)
     glowWidth:SetValueStep(1)
     glowWidth:SetObeyStepOnDrag(true)
-    EnsureSliderTrack(glowWidth)
     glowWidth:SetValue(db.macroReadyGlowWidth)
     _G[glowWidth:GetName() .. "Low"]:SetText("1 px")
     _G[glowWidth:GetName() .. "High"]:SetText("10 px")
-    _G[glowWidth:GetName() .. "Text"]:SetText("Glow border width: " .. db.macroReadyGlowWidth .. " px")
+    StyleSlider(glowWidth, "Glow border width (px)", 1, 10, 1)
     glowWidth:SetScript("OnValueChanged", function(self, value)
         db.macroReadyGlowWidth = math.max(1, math.min(10, math.floor(value + 0.5)))
-        _G[self:GetName() .. "Text"]:SetText("Glow border width: " .. db.macroReadyGlowWidth .. " px")
         ATS:UpdateReadyAlerts()
     end)
-    local styleLabel = alertBox:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    styleLabel:SetPoint("TOPLEFT", glowWidth, "BOTTOMLEFT", 0, -24)
+    local styleLabel = alertBox:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    styleLabel:SetPoint("TOPLEFT", glowWidth, "BOTTOMLEFT", 0, -34)
     styleLabel:SetText("Glow style")
     local styleDrop = CreateFrame("Frame", "ATSMacroReadyGlowStyleDropdown", alertBox, "UIDropDownMenuTemplate")
     styleDrop:SetPoint("LEFT", styleLabel, "RIGHT", 0, -4)
@@ -516,25 +730,23 @@ function ATS:CreateOptions()
     preview:SetPoint("LEFT", soundDrop, "RIGHT", 8, 0)
     preview:SetText("Preview")
     preview:SetScript("OnClick", function() ATS:PlayReadySound() end)
-    local volume = CreateFrame("Slider", "ATSReadySoundVolume", alertBox, "OptionsSliderTemplate")
+    local volume = CreateSlider("ATSReadySoundVolume", alertBox)
     volume:SetPoint("LEFT", preview, "RIGHT", 60, 0)
     volume:SetWidth(180)
     volume:SetMinMaxValues(10, 100)
     volume:SetValueStep(10)
     volume:SetObeyStepOnDrag(true)
-    EnsureSliderTrack(volume)
     volume:SetValue(db.readySoundVolume)
     _G[volume:GetName() .. "Low"]:SetText("10%")
     _G[volume:GetName() .. "High"]:SetText("100%")
-    _G[volume:GetName() .. "Text"]:SetText("Alert volume: " .. db.readySoundVolume .. "%")
+    StyleSlider(volume, "Alert volume (%)", 10, 100, 10)
     volume:SetScript("OnValueChanged", function(self, value)
         db.readySoundVolume = math.floor(value / 10 + 0.5) * 10
-        _G[self:GetName() .. "Text"]:SetText("Alert volume: " .. db.readySoundVolume .. "%")
     end)
     local soundNote = alertBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    soundNote:SetPoint("TOPLEFT", soundDrop, "BOTTOMLEFT", 16, -6)
+    soundNote:SetPoint("TOPLEFT", soundDrop, "BOTTOMLEFT", 16, -20)
     soundNote:SetText("Uses WoW master volume. Alerts once per cooldown; ignores the global cooldown.")
-    alertBox:SetHeight(268)
+    alertBox:SetHeight(304)
 
     -- Three columns on first row
     local c1 = CreateColorOption(colorBox, "Slot 13", "slot13", cHeader, -8)
@@ -551,6 +763,12 @@ function ATS:CreateOptions()
     local c6 = CreateColorOption(colorBox, "Speed off", "speedBadge", cHeader, -48)
     c6:ClearAllPoints(); c6:SetPoint("TOPLEFT", cHeader, "BOTTOMLEFT", 180, -48)
 
+    -- Keep each slider's value box in sync; done now that all OnValueChanged handlers are set
+    for _, slider in ipairs(styledSliders) do
+        slider:HookScript("OnValueChanged", function(self, v) self.atsShowValue(v) end)
+        slider.atsShowValue(slider:GetValue())
+    end
+
     -- Spacer below colour box to guarantee visual padding to the window edge
     local bottomSpacer = CreateFrame("Frame", nil, panel)
     bottomSpacer:SetPoint("TOPLEFT", alertBox, "BOTTOMLEFT", 0, -16)
@@ -559,6 +777,7 @@ function ATS:CreateOptions()
 
     -- Size boxes when shown to avoid anchoring parents to children
     panel:SetScript("OnShow", function()
+        ATS:RefreshOptionCheckboxes()
         LayoutOptions = function()
             -- Compute bottom of General box: lowest checkbox
             local function lowestBottom(...)
@@ -574,23 +793,43 @@ function ATS:CreateOptions()
             end
             local showMount = ATS:HasRelevantMountGear()
             local showWeapons = showMount and ATS.HasForeverSpeedWeapons and ATS:HasForeverSpeedWeapons() or false
-            g10:SetShown(showMount); g11:SetShown(showMount); g12:SetShown(showWeapons)
-            local gBottom = lowestBottom(g1, g2, g3, g4, g5, g6, g7, g8, g9, gTooltip, showMount and g10, showMount and g11, showWeapons and g12)
-            if not gBottom then gBottom = (gHeader:GetBottom() - 60) end
-            generalBox:SetHeight(generalBox:GetTop() - gBottom + 16)
+            g12:SetShown(showWeapons)
+            local function FitBox(box, header, ...)
+                local bottom = lowestBottom(...) or (header:GetBottom() - 40)
+                box:SetHeight(box:GetTop() - bottom + 8)
+            end
+            FitBox(generalBox, gHeader, g1, g4, gWhatsNew)
+            FitBox(displayBox, dHeader, g2, g3, g9)
+            FitBox(tooltipBox, tHeader, gTooltip, g5, g6, g7, g8)
+
+            -- Mount speed section: hidden (and skipped) without relevant gear
+            keybindBox:ClearAllPoints()
+            if showMount then
+                mountBox:Show()
+                FitBox(mountBox, mtHeader, g10, g11, showWeapons and g12)
+                keybindBox:SetPoint("TOPLEFT", mountBox, "BOTTOMLEFT", 0, -8)
+            else
+                mountBox:Hide()
+                mountBox:SetHeight(1)
+                keybindBox:SetPoint("TOPLEFT", tooltipBox, "BOTTOMLEFT", 0, -8)
+            end
+            keybindBox:SetPoint("RIGHT", panel, -16, 0)
+
+            local kBottom = lowestBottom(gKeys, kb13, kb14) or (kHeader:GetBottom() - 90)
+            keybindBox:SetHeight(keybindBox:GetTop() - kBottom + 16)
 
             local specialCount = RefreshSpecialTrinketOptions()
             menuBox:ClearAllPoints()
             if specialCount > 0 then
                 menuBox:SetPoint("TOPLEFT", specialBox, "BOTTOMLEFT", 0, -16)
             else
-                menuBox:SetPoint("TOPLEFT", generalBox, "BOTTOMLEFT", 0, -16)
+                menuBox:SetPoint("TOPLEFT", keybindBox, "BOTTOMLEFT", 0, -16)
             end
             menuBox:SetPoint("RIGHT", panel, -16, 0)
 
             -- Wrap dir button uses its static anchor next to wrap slider.
 
-            local mBottom = wrapSlider:GetBottom() or 0
+            local mBottom = (wrapSlider.valueBox and wrapSlider.valueBox:GetBottom()) or wrapSlider:GetBottom() or 0
             if drop:GetBottom() and drop:GetBottom() < mBottom then mBottom = drop:GetBottom() end
             if qSlider:GetBottom() and qSlider:GetBottom() < mBottom then mBottom = qSlider:GetBottom() end
             if menuOOC:GetBottom() and menuOOC:GetBottom() < mBottom then mBottom = menuOOC:GetBottom() end
@@ -617,13 +856,20 @@ function ATS:CreateOptions()
 
     -- Also create a standalone in-game window for this panel, so users don't need the game main menu
     local template = BackdropTemplateMixin and "BackdropTemplate" or nil
-    local win = CreateFrame("Frame", "ATSOptionsFrame", UIParent, template)
+    -- Use the frame the game's own Options window uses; fall back to a plain backdrop.
+    local ok, win = pcall(CreateFrame, "Frame", "ATSOptionsFrame", UIParent, "SettingsFrameTemplate")
+    local gameStyle = ok and win and win.NineSlice ~= nil
+    if not gameStyle then
+        win = _G.ATSOptionsFrame or CreateFrame("Frame", "ATSOptionsFrame", UIParent, template)
+    end
     win:SetFrameStrata("DIALOG")
     win:SetToplevel(true)
     win:SetSize(820, 640)
     local pos = db.optionsPos or {}
     win:SetPoint(pos.point or "CENTER", UIParent, pos.relativePoint or "CENTER", pos.x or 0, pos.y or 0)
-    if win.SetBackdrop then
+    if gameStyle then
+        if win.NineSlice.Text then win.NineSlice.Text:SetText("AutoTrinketSwitcher") end
+    elseif win.SetBackdrop then
         win:SetBackdrop({
             bgFile = "Interface/Tooltips/UI-Tooltip-Background",
             edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
@@ -635,13 +881,79 @@ function ATS:CreateOptions()
     win:Hide()
     table.insert(UISpecialFrames, "ATSOptionsFrame")
 
+    -- DarkMode darkens the game's own windows but doesn't know ours. When it's loaded,
+    -- tint our frame with the colour the user picked for windows ("Frames") in DarkMode.
+    local DARKMODE_MODES = { "Dark", "More Dark", "Darker", "More Darker", "Black", "ClassColor", "Custom", "Off" }
+    local DARKMODE_VALUES = {
+        ["Dark"] = { 0.36, 0.36, 0.36, 1 }, ["More Dark"] = { 0.2, 0.2, 0.2, 1 },
+        ["Darker"] = { 0.14, 0.14, 0.14, 1 }, ["More Darker"] = { 0.08, 0.08, 0.08, 1 },
+        ["Black"] = { 0, 0, 0, 1 },
+    }
+    local function GetDarkModeFrameColor()
+        local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+        if not (isLoaded and isLoaded("DarkMode")) or type(DMTAB) ~= "table" then return nil end
+        local values = type(DMTAB.VALUES) == "table" and DMTAB.VALUES or {}
+        local mode = DARKMODE_MODES[tonumber(values.COLORMODEF) or 1]
+        local desaturate = true
+        local profiles = type(DMTAB.PROFILES) == "table" and DMTAB.PROFILES
+        local profile = profiles and profiles[DMTAB.CURRENTPROFILE or "DEFAULT"]
+        local opt = profile and profile.ELES and profile.ELES.OPTIONS and profile.ELES.OPTIONS.DESATURATE
+        if type(opt) == "table" and opt.ENABLED ~= nil then desaturate = opt.ENABLED and true or false end
+
+        if DARKMODE_VALUES[mode] then
+            local c = DARKMODE_VALUES[mode]
+            return c[1], c[2], c[3], c[4], desaturate
+        elseif mode == "ClassColor" then
+            local _, class = UnitClass("player")
+            local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+            if c then return c.r, c.g, c.b, 1, desaturate end
+        elseif mode == "Custom" then
+            local r, g, b, a = DMTAB.CUSTOMFRC_r, DMTAB.CUSTOMFRC_g, DMTAB.CUSTOMFRC_b, DMTAB.CUSTOMFRC_a
+            if r and g and b then return r, g, b, a or 1, desaturate end
+        end
+        return nil -- "Off" or unknown: keep the game's default look
+    end
+
+    -- ClassicFrames restyles the game's Options window with global helper functions. Our window
+    -- uses the same frame template, so apply the same helpers when ClassicFrames is loaded.
+    local classicFramesApplied
+    local function ApplyClassicFramesSkin()
+        if classicFramesApplied or not gameStyle then return end
+        local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+        if not (isLoaded and isLoaded("ClassicFrames")) then return end
+        if type(ApplyNineSliceNoPortrait) ~= "function" then return end
+        classicFramesApplied = true
+        if type(ApplyCloseButton) == "function" and win.ClosePanelButton then
+            pcall(ApplyCloseButton, win.ClosePanelButton)
+        end
+        if type(ApplyTitleBg) == "function" then pcall(ApplyTitleBg, win, true) end
+        pcall(ApplyNineSliceNoPortrait, win)
+    end
+
+    local function ApplyDarkModeTint()
+        if not (gameStyle and win.NineSlice and win.NineSlice.GetRegions) then return end
+        local r, g, b, a, desaturate = GetDarkModeFrameColor()
+        if not r then return end
+        local regions = { win.NineSlice:GetRegions() }
+        if win.TitleBg then regions[#regions + 1] = win.TitleBg end -- added by ClassicFrames
+        for _, region in ipairs(regions) do
+            if region.IsObjectType and region:IsObjectType("Texture") then
+                if region.SetDesaturated then region:SetDesaturated(desaturate) end
+                region:SetVertexColor(r, g, b, a)
+            end
+        end
+    end
+
     win:SetScript("OnShow", function()
         if ATS and ATS.menu and ATS.menu:IsShown() then ATS.menu:Hide() end
+        ApplyClassicFramesSkin()
+        ApplyDarkModeTint()
     end)
 
     -- Make the window movable
     win:EnableMouse(true)
     win:SetMovable(true)
+    win:SetClampedToScreen(true)
     win:RegisterForDrag("LeftButton")
     win:SetScript("OnDragStart", win.StartMoving)
     win:SetScript("OnDragStop", function(self)
@@ -649,14 +961,28 @@ function ATS:CreateOptions()
         if ATS.SaveFramePosition then ATS:SaveFramePosition(self, "optionsPos") end
     end)
 
-    -- Close button
-    local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 2, 2)
+    -- Close buttons: red X (from the template, or our own) and a Close button like the game's
+    if not (gameStyle and win.ClosePanelButton) then
+        local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", 2, 2)
+    end
+    local closeBtn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+    closeBtn:SetSize(96, 22)
+    closeBtn:SetPoint("BOTTOMRIGHT", -16, 14)
+    closeBtn:SetText(CLOSE or "Close")
+    closeBtn:SetScript("OnClick", function() win:Hide() end)
 
     -- Scroll the options so all settings remain reachable in the window.
     local scroll = CreateFrame("ScrollFrame", "ATSOptionsScrollFrame", win, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", win, "TOPLEFT", 8, -30)
-    scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -32, 8)
+    scroll:SetPoint("TOPLEFT", win, "TOPLEFT", 10, -26)
+    scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -32, 44)
+    -- Darker track behind the scrollbar, like the game's addon settings pages
+    local scrollBar = scroll.ScrollBar or _G["ATSOptionsScrollFrameScrollBar"]
+    if scrollBar and scrollBar.CreateTexture then
+        local track = scrollBar:CreateTexture(nil, "BACKGROUND")
+        track:SetAllPoints(scrollBar)
+        track:SetColorTexture(0, 0, 0, 0.4)
+    end
     panel:SetParent(scroll)
     panel:ClearAllPoints()
     panel:SetWidth(780)
@@ -670,6 +996,8 @@ function ATS:CreateOptions()
     self.optionCheckboxes = self.optionCheckboxes or {}
     self.optionCheckboxes.autoSwitch = g1
     self.optionCheckboxes.useMountSpeedManager = g10
+    self.optionCheckboxes.whatsNew = gWhatsNew
+    self.optionCheckboxes.tooltipMode = gTooltip
 
     if ATS and ATS.UpdateOptionsAutoCheckbox then ATS:UpdateOptionsAutoCheckbox() end
 end

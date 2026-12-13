@@ -305,6 +305,7 @@ EnsureDB = function()
         db.showCooldowns = nil
     end
     db.showCooldownNumbers = db.showCooldownNumbers ~= false
+    db.showKeybinds = db.showKeybinds ~= false
     db.largeNumbers = db.largeNumbers or false
     db.lockWindows = db.lockWindows or false
     db.tooltipMode = db.tooltipMode or "ON"
@@ -322,6 +323,7 @@ EnsureDB = function()
     db.colors.slot14 = db.colors.slot14 or { r = 1, g = 0.82, b = 0 }
     db.colors.glow   = db.colors.glow   or { r = 1, g = 1, b = 0 }
     db.colors.manualBadge = db.colors.manualBadge or { r = 1, g = 1, b = 1 }
+    db.colors.keybind = db.colors.keybind or { r = 0.8, g = 0.8, b = 0.8 }
     db.colors.readyGlow = db.colors.readyGlow or { r = 1, g = 1, b = 1 }
     db.colors.macroReadyGlow = db.colors.macroReadyGlow or { r = 1, g = 0.82, b = 0 }
     db.colors.macroReadySlot13 = db.colors.macroReadySlot13 or { r = 0, g = 1, b = 0 }
@@ -745,6 +747,10 @@ function ATS:ApplyColorSettings()
             local mb = AutoTrinketSwitcherCharDB.colors.manualBadge
             button.manualBadge:SetTextColor(mb.r, mb.g, mb.b, 1)
         end
+        if button.hotkey then
+            local kc = AutoTrinketSwitcherCharDB.colors.keybind
+            if kc then button.hotkey:SetTextColor(kc.r, kc.g, kc.b, 1) end
+        end
     end
 end
 
@@ -1086,7 +1092,7 @@ function ATS:CreateButtons()
 
     for index, slot in ipairs({13, 14}) do
         -- Use a secure action button so activating the trinket does not taint
-        local btn = CreateFrame("Button", nil, frame, "SecureActionButtonTemplate")
+        local btn = CreateFrame("Button", "AutoTrinketSwitcherSlot" .. slot, frame, "SecureActionButtonTemplate")
         btn:SetSize(36, 36)
         btn:SetPoint("BOTTOMLEFT", 4 + (index - 1) * 40, 4)
 
@@ -1146,6 +1152,15 @@ function ATS:CreateButtons()
         btn.manualBadge:SetDrawLayer("OVERLAY", 8)
         btn.manualBadge:Hide()
 
+        -- Keybind text (top-right), filled in by Modules\Keybinds.lua
+        btn.hotkey = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
+        btn.hotkey:SetPoint("TOPRIGHT", -2, -3)
+        btn.hotkey:SetWidth(34)
+        btn.hotkey:SetJustifyH("RIGHT")
+        btn.hotkey:SetWordWrap(false)
+        btn.hotkey:SetDrawLayer("OVERLAY", 8)
+        btn.hotkey:Hide()
+
         btn.slot = slot
 
         btn:SetScript("OnEnter", function(self)
@@ -1169,6 +1184,7 @@ function ATS:CreateButtons()
     self:UpdateLockState()
     self:UpdateQueueSetButtons()
     self:UpdateTrinketClickBinding()
+    if self.UpdateKeybindTexts then self:UpdateKeybindTexts() end
 end
 
 function ATS:ADDON_LOADED(addonName)
@@ -1272,6 +1288,16 @@ function ATS:PLAYER_LOGIN()
         end
 
         msg = tostring(msg or ""):lower():gsub("^%s+",""):gsub("%s+$","")
+        if msg == "whatsnew" then
+            if ATS.ShowWhatsNew then ATS:ShowWhatsNew() end
+            return
+        end
+        if msg == "resetwhatsnew" then
+            if ATS.ResetWhatsNew then ATS:ResetWhatsNew() end
+            header("AutoTrinketSwitcher")
+            bullet("What's new reset for this account; it pops up again on the next login or /reload")
+            return
+        end
         if msg == "resetmount" then
             if ATS.ClearMountSpeedRestore then ATS:ClearMountSpeedRestore() end
             header("AutoTrinketSwitcher")
@@ -1310,7 +1336,9 @@ function ATS:PLAYER_LOGIN()
         bullet("Left-click: Use Trinket")
         bullet("Shift + Left/Right-Click: Add/Remove trinket to the priority queue (Left = slot 13, Right = slot 14)")
         bullet("Ctrl + Left/Right-Click: Equip AND toggle manual mode (Left = slot 13, Right = slot 14)")
+        bullet("Keybinds: Options > Keybinds, or AddOns in the game's Key Bindings menu")
         bullet("Slash: /ats clear 13 | 14 | both")
+        bullet("Slash: /ats whatsnew (show the What's new window) | /ats resetwhatsnew (reset it for testing)")
         bullet("Slash: /ats resetmount (clears a stuck red border after mounting)")
     end
 end

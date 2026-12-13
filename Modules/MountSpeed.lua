@@ -923,6 +923,7 @@ function ATS:SetMountSpeedTrinketSwitching(enabled)
     end
 
     if self.UpdateButtons then self:UpdateButtons() end
+    if self.RefreshOptionCheckboxes then self:RefreshOptionCheckboxes() end
 end
 
 function ATS:ToggleMountSpeedTrinketSwitching()

@@ -1,0 +1,6 @@
+<Bindings>
+    <Binding name="CLICK AutoTrinketSwitcherSlot13:LeftButton" header="AUTOTRINKETSWITCHER" category="ADDONS">
+    </Binding>
+    <Binding name="CLICK AutoTrinketSwitcherSlot14:LeftButton" category="ADDONS">
+    </Binding>
+</Bindings>

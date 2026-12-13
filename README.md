@@ -21,6 +21,7 @@ In-game usage
 - Trinket buttons:
   - Hover: Show the trinket menu and tooltip.
   - Left-Click: Use the equipped trinket.
+  - Keybinds: Bind each slot under Options > Keybinds or under AddOns in the game's Key Bindings menu. The key is shown in the slot's top-right corner (toggle with "Show keybinds on slots").
 - Trinket menu:
   - Shift + Left/Right-Click: Add/remove a trinket from slot 13/14 queue.
   - Ctrl + Left/Right-Click: Equip in slot 13/14 and toggle that slot's manual mode.
@@ -37,6 +38,8 @@ Slash commands
 - `/ats clear 13`: Clear slot 13 queue.
 - `/ats clear 14`: Clear slot 14 queue.
 - `/ats clear both`: Clear both queues.
+- `/ats whatsnew`: Show the What's new window.
+- `/ats resetwhatsnew`: Reset the What's new window for this account so it appears again on the next login or /reload (for testing).
 - `/autotrinketswitcher`: Same as `/ats`.
 
 Notes
@@ -58,7 +61,7 @@ Talent-based queues
 - AutoTrinketSwitcher tracks separate queue sets per talent build.
 - When talents change, AutoTrinketSwitcher automatically switches to that build's dedicated queues.
 - On first run, current queues are migrated to the current build.
-- Settings are saved per character.
+- Settings are saved per character, except the What's new setting, which is saved per account.
 
 Ready alerts
 - Open Options and scroll to Trinket ready alerts. Both alerts are disabled by default.
