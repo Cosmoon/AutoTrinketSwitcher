@@ -695,9 +695,19 @@ local function CanAttemptEquip(itemID, slot)
     return true
 end
 
-local function GallopingActive()
+-- Auras can be "secret" (e.g. in combat / restricted content). Reading them from
+-- addon code then throws "Auras cannot be accessed when secret while tainted",
+-- so every aura access is wrapped in pcall and secret values are ignored.
+local function IsSecret(v)
+    return issecretvalue and v ~= nil and issecretvalue(v) or false
+end
+
+local lastGallopingState = false
+
+local function ScanGalloping()
     if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
-        if C_UnitAuras.GetPlayerAuraBySpellID(GALLOPING_SPELL_ID) then return true end
+        local aura = C_UnitAuras.GetPlayerAuraBySpellID(GALLOPING_SPELL_ID)
+        if aura then return true end
     end
     local name = ATS.GetItemSpellSafe and ATS:GetItemSpellSafe(GALLOPING_ITEM_ID)
     if not name then return false end
@@ -709,10 +719,20 @@ local function GallopingActive()
         elseif UnitBuff then
             buffName = UnitBuff("player", i)
         end
-        if not buffName then return false end
+        if buffName == nil then return false end
+        if IsSecret(buffName) then return nil end -- can't tell right now
         if buffName == name then return true end
     end
     return false
+end
+
+local function GallopingActive()
+    local ok, result = pcall(ScanGalloping)
+    if ok and result ~= nil then
+        lastGallopingState = result
+    end
+    -- On error / secret auras: fall back to the last known state.
+    return lastGallopingState
 end
 
 function ATS:GetGiftOfGallopingStatus()
