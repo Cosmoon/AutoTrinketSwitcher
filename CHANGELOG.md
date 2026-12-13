@@ -2,6 +2,10 @@
 
 All notable changes to AutoTrinketSwitcher are documented here.
 
+## 2.4.6 - 2026-12-13
+- Fixed `Auras cannot be accessed when secret while tainted by 'AutoTrinketSwitcher'` errors on current clients, for example when hovering over the minimap icon. They happened most often with nameplates turned on or in combat.
+- Buff checks for Gift of Galloping, trinket use effects and special trinkets such as Serpent-Coil Braid now skip auras the game keeps hidden from addons, and use the last known state until the buff can be read again.
+
 ## 2.4.5 - 2026-12-12
 - Fixed clicking a colour swatch in the options not opening the colour picker on current clients. The addon now uses the new colour picker API when it's available, and the picker opens above the options window.
 
